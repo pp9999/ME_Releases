@@ -762,7 +762,7 @@ local stageFunctions = {
                     return
                 end
                 wildernessPipeActionUntil = API.SystemTime() + 10000
-                if not API.Read_LoopyLoop() then goto continue end --if it should end here the return to top
+                if not API.Read_LoopyLoop() then return end --if it should end here the return to top
                 API.DoAction_Object1(0xb5,API.OFF_ACT_GeneralObject_route0,{obstacles[1].id},50)
                 UTILS.randomSleep(1000)
                 API.WaitUntilMovingEnds()
@@ -1578,8 +1578,6 @@ end
 API.SetDrawTrackedSkills(true)
 API.ScriptRuntimeString()
 API.GetTrackedSkills()
-
-::continue:: --if false then it skips while loop and goes to the end
 while (API.Read_LoopyLoop()) do
     if CheckChatEvents() then
         break
