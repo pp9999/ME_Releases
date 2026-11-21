@@ -104,7 +104,7 @@ local function GetComponentValue(componentName)
     if componentKind == "Label" then
         return component.string_value
     elseif componentKind == "CheckBox" then
-        return component.return_click
+        return component.box_ticked
     elseif componentKind == "ComboBox" and component.string_value ~= "None" then
         return component.string_value
     elseif componentKind == "ListBox" and component.string_value ~= "None" then
@@ -144,6 +144,13 @@ local function AddComboBox(name, text, options)
     UIComponents[GetComponentAmount() + 1] = {name, ComboBox, "ComboBox"}
 end
 
+local function AddCheckbox(name, text)
+    CheckBox = API.CreateIG_answer()
+    CheckBox.box_name = text
+    CheckBox.box_ticked = false -- default off
+    UIComponents[GetComponentAmount() + 1] = {name, CheckBox, "CheckBox"}
+end
+
 local function GUIDraw()
     for i=1,GetComponentAmount() do
         local componentKind = UIComponents[i][3]
@@ -173,6 +180,7 @@ local function CreateGUI()
     AddLabel("CourseSelect", "Select a course:", ImColor.new(255, 255, 255))
     local options = {"- none -","1-30 Gnome Stronghold course", "30-50 Northern Anachronia", "50-52 Southern Anachronia", "52-65 Wilderness","65-77 Het's Oasis", "77-85 Hefin", "85-99+ Advanced Anachronia", "Advanced Gnome Stronghold", "Advanced Barbarian Outpost"}
     AddComboBox("CourseToRun", " ", options)
+    AddCheckbox("ScoutBreak", "Watch for nearby scout (1 min break)")
     AddLabel("Status", "Obstacle ID: 0", ImColor.new(238, 230, 0))
 end
 
@@ -340,49 +348,105 @@ end
 
 local NO_FOOD_CHAT_MESSAGE = "No edible food could be found in your inventory."
 local NO_FOOD_CHAT_WINDOW_SECONDS = 60
+local SCOUT_CHAT_MESSAGE = "Looks like the nearby scout is trying to catch your attention."
+local SCOUT_CHAT_WINDOW_SECONDS = 5
+local PIPE_SCOUT_CHECK_WINDOW_SECONDS = 10
+local SCOUT_BREAK_MS = 80000
+local SCOUT_SOUND_PATH = "C:\\Windows\\Media\\Alarm10.wav"
+local lastScoutMessageAt = nil
 
-local function ChatEventContainsNoFoodMessage(event)
-    local text = event and event.text
-    if type(text) ~= "string" then
-        return false
-    end
-    return string.find(text, NO_FOOD_CHAT_MESSAGE, 1, true) ~= nil
-end
-
-local function IsChatEventWithinWindow(event)
-    -- Chat events carry an epoch-seconds timestamp; use it so old buffered
-    -- messages cannot stop the script. Fall back to the current time if absent.
-    local timestamp = event and event.timestamp
-    if type(timestamp) == "number" and timestamp > 0 then
-        return (os.time() - timestamp) <= NO_FOOD_CHAT_WINDOW_SECONDS
+local function IsChatEventWithinWindow(event, windowSeconds)
+    -- The server event timestamp is epoch seconds.
+    local timestamp = event and tonumber(event.timestamp) or nil
+    if timestamp and timestamp > 0 then
+        return (os.time() - timestamp) <= windowSeconds
     end
     return true
 end
 
-local function CheckNoFoodChatMessage()
+local function IsEmptyChatField(value)
+    return value == nil or (type(value) == "string" and value:match("^%s*$") ~= nil)
+end
+
+local function IsServerChatEvent(event)
+    -- Server notices have empty name/name2/name3. Player chat and corrupt
+    -- events have data in one or more of these fields, so reject those.
+    return IsEmptyChatField(event and event.name) and
+        IsEmptyChatField(event and event.name2) and
+        IsEmptyChatField(event and event.name3)
+end
+
+local function IsScoutMessageWithinWindow(windowSeconds)
+    return lastScoutMessageAt ~= nil and (os.time() - lastScoutMessageAt) <= windowSeconds
+end
+
+local function CheckChatEvents(scoutWindowSeconds)
+    scoutWindowSeconds = scoutWindowSeconds or SCOUT_CHAT_WINDOW_SECONDS
+    local noFoodFound = false
+    local scoutFound = false
     local events = API.GatherEvents_chat_check()
-    if not events then
-        return false
-    end
 
-    local function isRecentNoFoodMessage(event)
-        return ChatEventContainsNoFoodMessage(event) and IsChatEventWithinWindow(event)
-    end
-
-    local found = isRecentNoFoodMessage(events)
-    if not found and (type(events) == "table" or type(events) == "userdata") then
-        for _, event in ipairs(events) do
-            if isRecentNoFoodMessage(event) then
-                found = true
-                break
+    local function scanEvent(event)
+        local text = event and event.text
+        if type(text) ~= "string" then
+            return
+        end
+        if not IsServerChatEvent(event) then
+            return
+        end
+        if string.find(text, NO_FOOD_CHAT_MESSAGE, 1, true) and
+            IsChatEventWithinWindow(event, NO_FOOD_CHAT_WINDOW_SECONDS) then
+            noFoodFound = true
+        end
+        if string.find(text, SCOUT_CHAT_MESSAGE, 1, true) then
+            local eventTime = event and tonumber(event.timestamp) or nil
+            if eventTime and eventTime > 0 then
+                if not lastScoutMessageAt or eventTime > lastScoutMessageAt then
+                    lastScoutMessageAt = eventTime
+                end
+            else
+                lastScoutMessageAt = os.time()
+            end
+            if IsChatEventWithinWindow(event, scoutWindowSeconds) then
+                scoutFound = true
             end
         end
     end
 
-    if found then
+    if events then
+        scanEvent(events)
+        if not (noFoodFound and scoutFound) and (type(events) == "table" or type(events) == "userdata") then
+            for _, event in ipairs(events) do
+                scanEvent(event)
+                if noFoodFound and scoutFound then
+                    break
+                end
+            end
+        end
+    end
+
+    -- Keep the last scout timestamp so a later call (e.g. at the pipe) can
+    -- still see a message that an earlier check already drained from the queue.
+    if not scoutFound and IsScoutMessageWithinWindow(scoutWindowSeconds) then
+        scoutFound = true
+    end
+
+    if noFoodFound then
         print("'" .. NO_FOOD_CHAT_MESSAGE .. "' found in chat. Stopping script.")
         API.Write_LoopyLoop(false)
         return true
+    end
+
+    if scoutFound and GetComponentValue("ScoutBreak") then
+        print("'" .. SCOUT_CHAT_MESSAGE .. "' found in chat. Taking a 1 minute break.")
+        pcall(function() API.Play_sound(300, SCOUT_SOUND_PATH) end)
+        local breakEnd = API.SystemTime() + SCOUT_BREAK_MS
+        while API.Read_LoopyLoop() and API.SystemTime() < breakEnd do
+            UTILS.randomSleep(1000)
+        end
+        if API.Read_LoopyLoop() then
+            print("Break over. Resuming script.")
+        end
     end
 
     return false
@@ -390,6 +454,7 @@ end
 
 local playerInCorrectArea = nil
 local currentWildernessObstacle = 1
+local wildernessPipeActionUntil = nil
 local advancedGnomeObstacle = 1
 local advancedBarbarianObstacle = 1
 local stageFunctions = {
@@ -593,7 +658,7 @@ local stageFunctions = {
                 while API.Read_LoopyLoop() and health < 80 do
                     UseAbilityByName("Eat Food")
                     UTILS.randomSleep(1000)
-                    if CheckNoFoodChatMessage() then
+                    if CheckChatEvents() then
                         return
                     end
                     health = API.GetHPrecent()
@@ -616,7 +681,12 @@ local stageFunctions = {
         local function ExitHole()
             while API.Read_LoopyLoop() and FellInHole() do
                 API.DoAction_Object1(0x34,API.OFF_ACT_GeneralObject_route0,{32015},50) --Climb ladder
-                UTILS.randomSleep(1000)
+                -- Wait for the climb and loading screen to finish before clicking
+                -- again; otherwise the ladder gets spammed every second.
+                local clickTime = API.SystemTime()
+                while API.Read_LoopyLoop() and FellInHole() and (API.SystemTime() - clickTime) < 10000 do
+                    UTILS.randomSleep(500)
+                end
             end
         end
 
@@ -673,6 +743,26 @@ local stageFunctions = {
 
             SetCurrentObstacle()
             if currentWildernessObstacle == 1 then
+                -- Do not walk back while already squeezing through the pipe
+                -- or while the pipe action is still running.
+                if API.PlayerCoord().y > 3938 or
+                    (wildernessPipeActionUntil and API.SystemTime() < wildernessPipeActionUntil) then
+                    return
+                end
+                wildernessPipeActionUntil = nil
+                -- Return to the pipe entrance tile after the cliffside. This
+                -- gives the scout message time to be checked before entering
+                -- the pipe and skipping the next lap's start.
+                if not API.PInArea21(3003, 3005, 3936, 3938) then
+                    print("Walking back to the pipe entrance...")
+                    API.DoAction_Walker(FFPOINT.new(3004, 3937, 0))
+                    return
+                end
+                if CheckChatEvents(PIPE_SCOUT_CHECK_WINDOW_SECONDS) then
+                    return
+                end
+                wildernessPipeActionUntil = API.SystemTime() + 10000
+                if not API.Read_LoopyLoop() then goto continue end --if it should end here the return to top
                 API.DoAction_Object1(0xb5,API.OFF_ACT_GeneralObject_route0,{obstacles[1].id},50)
                 UTILS.randomSleep(1000)
                 API.WaitUntilMovingEnds()
@@ -1335,7 +1425,12 @@ local stageFunctions = {
         local function ExitHole()
             while API.Read_LoopyLoop() and FellInHole() do
                 API.DoAction_Object1(0x34,API.OFF_ACT_GeneralObject_route0,{ 32015 },50)
-                UTILS.randomSleep(500)
+                -- Wait for the climb and loading screen to finish before clicking
+                -- again; otherwise the ladder gets spammed every second.
+                local clickTime = API.SystemTime()
+                while API.Read_LoopyLoop() and FellInHole() and (API.SystemTime() - clickTime) < 10000 do
+                    UTILS.randomSleep(500)
+                end
             end
         end
 
@@ -1484,9 +1579,9 @@ API.SetDrawTrackedSkills(true)
 API.ScriptRuntimeString()
 API.GetTrackedSkills()
 
-API.Write_LoopyLoop(true)
+::continue:: --if false then it skips while loop and goes to the end
 while (API.Read_LoopyLoop()) do
-    if CheckNoFoodChatMessage() then
+    if CheckChatEvents() then
         break
     end
     API.DoRandomEvents()    

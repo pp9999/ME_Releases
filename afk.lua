@@ -7,6 +7,8 @@ local function scanNpcs()
 	return {}
 end
 
+local SCOUT_SOUND_PATH = "C:\\Windows\\Media\\Alarm10.wav"
+
 local prev_xp_check = 0
 local loopsofnoxp_check = 0
 API.SetDrawTrackedSkills(true)
@@ -29,6 +31,8 @@ while API.Read_LoopyLoop() do
         local current = API.SystemTime()
     local current_npcs = scanNpcs()
     print("Time taken " ..  API.SystemTime() - current .. " List size " .. #current_npcs)
+
+        pcall(function() API.Play_sound(300, SCOUT_SOUND_PATH) end)
 
     if not API.CheckAnim(100) then
         if not Inventory:IsFull() then
