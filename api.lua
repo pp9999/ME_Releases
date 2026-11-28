@@ -1301,7 +1301,8 @@ end
 ---   Cmb_lv        number     combat level (NPCs/players); type 99 tiles: wall cut bits, low nibble N=1 E=2 S=4 W=8, bits 4-7 diagonal corner infill NW=1 NE=2 SE=4 SW=8 (0 when no wall cut the tile; solid tiles use Bool1 = 1)
 ---   Unique_Id     number     unique entity instance id (object unique id for objects); type 6/99 tiles: walk-direction mask N=1 E=2 S=4 W=8 (on type 99 the wall-cut bits from Cmb_lv are already removed, so blocked dirs = ~Unique_Id & 0xF)
 ---   CalcX/CalcY   number     integer tile coords used for action dispatch
----   Distance      number     distance in normal tiles from the local player
+---   Distance      number     straight-line distance in normal tiles from the local player
+---   Starpath_Distance number actual walk distance in tiles over the StarPath walk grid (straight = 1, diagonal = 1.4, local MAPLINK edges included). Filled only when startpathreach >= 0 and for path-probed types (0/1/2/3/12); -1 otherwise. Use this - not Distance - to compare real walking effort around U-turns/walls.
 ---   ViewP         number     render holder screen timer/on-screen value
 ---   ViewF         number     entity orientation in degrees (0-360)
 ---   ItemIndex     number     legacy index into Parsed_ItemsL (unused, stays 0)
@@ -1312,7 +1313,7 @@ end
 ---@param types number[]|nil -- possible types are: 0,1,2,3,5,6,8,12,99,all -1 (default {-1}); 6=WalkTile 99=CombinedBlocker (RS3 map data, direction fields populated)
 ---@param ids number[]|nil -- if no ids are filtered then {} (default {-1} = no filter)
 ---@param names string[]|nil --leave empty with {} (default {})
----@param startpathreach number|nil -- -1 disabled 0-16 (default -1)
+---@param startpathreach number|nil -- -1 disabled, 0-16 StarPath reach tolerance (default -1); when >= 0 unreachable entities are dropped and every kept object/NPC/player/ground item/decor gets AllObject.Starpath_Distance filled
 --- Note: type 6/99 map tiles are appended after the entity scan, so the ids and
 --- names filters do not apply to them (the types filter still does).
 ---@return AllObject[]
@@ -2416,24 +2417,23 @@ end
 ---An item is wanted when ANY of these matches:
 ---  - its item id is in ids
 ---  - its name contains one of item_names (case-insensitive)
----  - its action contains one of item_actions (case-insensitive)
----Loot window items expose "Take" plus their cached item options (for example
----Wear/Wield); ground items expose their pickup action. Names and actions are
 ---substring matches, so {"shark"} matches "Shark". Because matching is OR,
----putting "Take" in item_actions matches every lootable window/ground item.
 ---
----The loop stops when:
+---The loot window is handled first, ground items second. The loop stops when:
 ---  - the inventory reaches the reserve limit (opts.reserve free slots left);
 ---    coins and already-held stacks may still be collected
 ---  - all wanted items are gone
 ---  - 20 loot iterations have run
----  - the game tick changes (the loot window only lives for about 500 ms, so the
----    function breaks off and the next opening is handled by the next call)
+---  - the game tick changes or the 500 ms loot-window burst is used up
+---    (the next opening is handled by the next call)
 ---
 ---Items still listed on the loot window are looted from the interface. Items that
----are not on the interface are looked up on the ground. Every ground candidate is
----checked with StarPath::CanReach(tile, true, 0); an unreachable item is treated
----as if it does not exist.
+---are not on the interface are looked up on the ground. At most one ground stack is
+---clicked per call, only to make the loot window appear: the function then waits
+---for the walk to finish (up to 5 s) and for the window to show up (up to 600 ms),
+---loots it once and returns. If the window does not appear, the next call handles it.
+---Every ground candidate is checked with StarPath::CanReach(tile, true, 0); an
+---unreachable item is treated as if it does not exist.
 ---
 ---opts is a LootOptions table (see usertypes.lua). All fields are optional:
 ---  allowStackablesAlreadyHeld - also loot stackables already in the inventory
@@ -2442,8 +2442,8 @@ end
 ---  sleepOffset - extra milliseconds added to loot-all sleeps (default 500)
 ---  maxItemsToLoot - stop after this many items, 0 = unlimited (default 0)
 ---  reserve - leave this many inventory slots free (default 0)
----  useLootAll - use the Loot All button when the window only has allowed
----    non-slot items (default true)
+---  useLootAll - use the Loot All button when every item in the open window is
+---    wanted and there is room for the slot-consuming ones (default true)
 ---  lootAmmoSlot - add the equipped ammo id to ids (default false)
 ---  useKeybindToOpen - press keybindVK when the loot window is closed (default false)
 ---  keybindVK - virtual key code for useKeybindToOpen
@@ -3167,7 +3167,7 @@ end
 ---@return IInfo[]
 function API.ScanForInterfaceTest2Get2(target_under, lv_ID)
 	if type(lv_ID) == "table" and not getmetatable(lv_ID) then
-		lv_ID = InterfaceComp5:new(lv_ID[1], lv_ID[2], lv_ID[3], lv_ID[4])
+		lv_ID = InterfaceComp5.new(lv_ID[1], lv_ID[2], lv_ID[3], lv_ID[4])
 	end
 	return ScanForInterfaceTest2Get2(target_under, lv_ID)
 end
@@ -3180,7 +3180,7 @@ function API.ScanForInterfaceTest2GetAll(lv_IDs, check_lv3)
 		local ids = {}
 		
 		for i = 1, #lv_IDs do
-			local comp = InterfaceComp5:new(lv_IDs[i][1], lv_IDs[i][2], lv_IDs[i][3], lv_IDs[i][4])
+			local comp = InterfaceComp5.new(lv_IDs[i][1], lv_IDs[i][2], lv_IDs[i][3], lv_IDs[i][4])
 			table.insert(ids, comp)
 		end
 		
@@ -3198,7 +3198,7 @@ function API.ScanForInterfaceTest2GetAllmapped(lv_IDs, check_lv3)
 		local ids = {}
 		
 		for i = 1, #lv_IDs do
-			local comp = InterfaceComp5:new(lv_IDs[i][1], lv_IDs[i][2], lv_IDs[i][3], lv_IDs[i][4])
+			local comp = InterfaceComp5.new(lv_IDs[i][1], lv_IDs[i][2], lv_IDs[i][3], lv_IDs[i][4])
 			table.insert(ids, comp)
 		end
 		
@@ -3991,7 +3991,9 @@ function Inventory:Rub(item) end
 
 --- Equips a specified item from the Inventory.
 ---
---- Accepts an item ID or item name.
+--- Accepts an item ID or item name. The interface action code and option are
+--- resolved from the item cache (widget-action cursor + 1-based option slot),
+--- matching the client's own DoAction_Interface call.
 ---@param item number|string The item ID (number) or item name (string) to equip.
 ---@return boolean true if the item was equipped, false otherwise.
 function Inventory:Equip(item) end
@@ -4059,11 +4061,15 @@ function Inventory:InvItemFound(item) end
 ---@return boolean
 function Inventory:InvItemFounds(items) end
 
+---Returns the number of inventory slots holding the name (not the amount).
 ---@param item string
 ---@return number
 function Inventory:InvItemcount_String(item) end
 
----@param items string[]
+---Returns the total amount of one item name, summed over every matching slot
+---(non-stackables count 1 per slot). With a list, returns the summed amount
+---of all matching names.
+---@param items string|string[]
 ---@return number
 function Inventory:InvItemcountStack_Strings(items) end
 
@@ -4098,6 +4104,20 @@ function Inventory:CheckInvStuffCheckAllSS(items, size, sizeorstack) end
 ---@param offset number The offset value, typically an OFF_ACT.
 ---@return boolean true if the action was successful, false otherwise.
 function Inventory:DoAction(target, action, offset) end
+
+--- Performs a named right-click action on an inventory item.
+---
+--- Resolves the action text from the item cache and sends the cache
+--- widget-action code + 1-based option slot. The explicit equip action swaps
+--- with option slot 0 when that slot has another action (Underworld Grimoire
+--- "Operate" -> Wear option 1); otherwise Wear keeps slot 1 (option 2, e.g.
+--- a plain platebody). Logs the available actions and returns false when the
+--- action or its widget action code is not found.
+---@param item number|string The item ID (number) or item name (string).
+---@param action string The option text, e.g. "Wear", "Eat", "Rub", "Drop".
+---@param offset? number|string Optional OFF_ACT route; defaults to GeneralInterface_route.
+---@return boolean true if the interface action was queued, false otherwise.
+function Inventory:DoActionItem(item, action, offset) end
 
 --- Checks whether the Inventory contains any food items.
 --- Food must be unnoted, have an Eat option, and have a positive healing value (params 963, 642 or 964).
@@ -4194,6 +4214,18 @@ function Equipment:Unequip(item) end
 ---@param action number The action to perform (1,2,3 etc. Take from doAction debug).
 ---@return boolean true if the action was successful, false otherwise.
 function Equipment:DoAction(item,action) end
+
+--- Performs a named action on an equipped item.
+---
+--- Resolves the action from the item's worn-interface options. Remove is
+--- option 1; the cache worn options start at option 2 (e.g. Activate on a
+--- full slayer helmet is option 3). Optional route defaults to
+--- GeneralInterface_route.
+---@param item number|string The equipped item ID or name.
+---@param action string The option text, e.g. "Remove", "Activate", "Kills left".
+---@param offset? number|string Optional OFF_ACT route.
+---@return boolean true if the interface action was queued, false otherwise.
+function Equipment:DoActionItem(item, action, offset) end
 
 --- Retrieves the item data from a specific slot.
 ---@param slot ESlot The equipment slot; e.g., ESlot.HEAD or ESlot.OFFHAND.

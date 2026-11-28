@@ -377,16 +377,8 @@ Buffs.BUFF.SKILLING.FellstalkIncense = { name = "Fellstalk Incense:", id = 47716
 Buffs.BUFF.SKILLING.ReaperNecklace = { name = "Reaper Necklace - provides a 0.1% accuracy boost per stack", id = 26099 }
 Buffs.BUFF.SKILLING.Deathmark = { name = "Deathmark - gain an additional 1% adrenaline from basic abilities.", id = 26100 }
 Buffs.BUFF.SKILLING.ScrimshawActive = { name = "Scrimshaw Active", id = 26097 }
-Buffs.BUFF.SKILLING.HealerSChocolateBrYouAre = { name = "Healer's chocolate<br>You are currently regenerating health.", id = 24532 }
-Buffs.BUFF.SKILLING.KnightSChocolateBrYouAre = { name = "Knight's chocolate<br>You are currently shielded from some damage.", id = 24537 }
-Buffs.BUFF.SKILLING.BerserkerSChocolateBrYourAttacks = { name = "Berserker's chocolate<br>Your attacks of all types currently do extra damage.", id = 24535 }
-Buffs.BUFF.SKILLING.PorterSChocolateBrYouWill = { name = "Porter's chocolate<br>You will send some items you gather to the bank automatically.", id = 24536 }
-Buffs.BUFF.SKILLING._2XPLovePotionActive = { name = "+2% XP Love Potion Active", id = 34010 }
-Buffs.BUFF.SKILLING._1XPLovePotionActive = { name = "+1% XP Love Potion Active", id = 34010 }
-Buffs.BUFF.SKILLING.PulseCore = { name = "Pulse Core - 2% XP Boost", id = 34918 }
 Buffs.BUFF.SKILLING.BeachCocktail = { name = "Beach Cocktail", id = 35051 }
 Buffs.BUFF.SKILLING.BaronSharkBoostActive = { name = "Baron Shark Boost Active", id = 19948 }
-Buffs.BUFF.SKILLING.CinderCore = { name = "Cinder Core - 2% Bonus XP Burn Boost", id = 48544 }
 Buffs.BUFF.SKILLING.YourChallengerPorterIsActiveAnd = { name = "Your challenger porter is active and has a 50% chance to bank specific items.", id = 53755 }
 Buffs.BUFF.SKILLING.DreadnipActive = { name = "Dreadnip active - A ferocious pest is attacking your target.", id = 22370 }
 Buffs.BUFF.SKILLING.DamageInPvPIsReducedBy = { name = "Damage in PvP is reduced by 15%.", id = 22446 }
@@ -549,7 +541,6 @@ Buffs.DEBUFF.REDUCED.NecromancyStatReduced = { name = "Necromancy Stat Reduced",
 
 Buffs.DEBUFF.SKILLING = {}
 Buffs.DEBUFF.SKILLING.ThePorterFunctionalityOfYourGrace = { name = "The porter functionality of your Grace of the Elves is disabled.", id = 44550 }
-Buffs.DEBUFF.SKILLING.SweetToothBrYouHaveRecently = { name = "Sweet tooth<br>You have recently eaten a chocolate and can't have another one.", id = 24538 }
 Buffs.DEBUFF.SKILLING.DeployedACalorieBomb = { name = "Deployed a Calorie bomb", id = 9155 }
 Buffs.DEBUFF.SKILLING.EnhancedExcalibur = { name = "Enhanced Excalibur - Currently on cooldown.", id = 14632 }
 Buffs.DEBUFF.SKILLING.Bloodthirsty = { name = "Bloodthirsty - Your body requires at least 60 seconds recovery time between Blood Essence activations.", id = 37230 }

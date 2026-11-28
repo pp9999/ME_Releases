@@ -48,7 +48,8 @@
 ---@field ItemIndex number -- legacy index into Parsed_ItemsL (unused, stays 0)
 ---@field ViewP number -- render holder screen timer/on-screen value
 ---@field ViewF number -- entity orientation in degrees (0-360)
----@field Distance number -- distance in normal tiles from the local player
+---@field Distance number -- straight-line distance in normal tiles from the local player
+---@field Starpath_Distance number -- actual walk distance in tiles along the StarPath walk grid (straight step = 1, diagonal = 1.4, local MAPLINK edges included); -1 when not computed (startpathreach = -1 or a type that is not path-probed: 4/5/6/8/99)
 ---@field Cmb_lv number -- combat level (NPCs/players); type 99 tiles: wall cut bits, low nibble N=1 E=2 S=4 W=8, bits 4-7 diagonal corner infill NW=1 NE=2 SE=4 SW=8 (0 when no wall cut the tile; solid tiles use Bool1 = 1)
 ---@field Unique_Id number -- unique entity instance id (object unique id for objects); type 6/99 tiles: walk-direction mask N=1 E=2 S=4 W=8 (on type 99 the wall-cut bits from Cmb_lv are already removed, so blocked dirs = ~Unique_Id & 0xF)
 ---@field CalcX number -- integer tile x used for action dispatch
