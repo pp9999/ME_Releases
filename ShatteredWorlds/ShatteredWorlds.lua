@@ -288,6 +288,7 @@ local combat = {
 	goalText = nil,
 	goalRepair = false,
 	objectiveComplete = false,
+	sweepForced = false,
 	status = "Waiting for Shattered Worlds area",
 	targetKey = nil,
 	targetHasUnique = false,
@@ -378,6 +379,17 @@ local function readVarbit(id)
 	if ok then
 		local number = tonumber(value)
 		if number and number >= 0 then
+			return number
+		end
+	end
+	return nil
+end
+
+local function readVpBit(id)
+	local ok, value = pcall(API.VP_FindPSettBit, id)
+	if ok then
+		local number = tonumber(value)
+		if number then
 			return number
 		end
 	end
@@ -2052,6 +2064,7 @@ local function resetAreaAfterCheckpoint()
 	combat.lastRepairAt = 0
 	combat.lastRepairPortalId = 0
 	combat.objectiveComplete = false
+	combat.sweepForced = false
 	combat.directTargetId = 0
 	combat.directTargetSince = 0
 	combat.stuckTargetId = 0
@@ -2507,11 +2520,29 @@ local function handleChatEvent(ev)
 	local lower = string.lower(text)
 	if string.find(lower, "new objective", 1, true) then
 		combat.objectiveComplete = false
+		combat.sweepForced = false
 	end
 	if string.find(lower, "objective complete", 1, true) then
 		combat.objectiveComplete = true
+		combat.sweepForced = false
 		combat.status = "Objective complete - heading to portal"
 		print("Shattered Worlds: chat reports objective complete")
+	end
+	if string.find(lower, "cannot progress until", 1, true)
+		or string.find(lower, "completed your main objective", 1, true) then
+		-- Clicking the exit portal before the objective is done gives this
+		-- warning. Drop the portal wait and start a fresh map sweep.
+		combat.objectiveComplete = false
+		combat.sweepForced = true
+		combat.areaCleared = false
+		combat.forwardClicked = false
+		combat.forwardClickedAt = 0
+		combat.forwardPortalId = 0
+		combat.emptyScans = 0
+		combat.lastForwardClick = 0
+		resetSweep()
+		combat.status = "Objective incomplete - forcing map sweep"
+		print("Shattered Worlds: portal warning - objective incomplete, forcing sweep")
 	end
 	if string.find(lower, "checkpoint reached", 1, true) then
 		-- The game announces every set of five worlds. Force the next
@@ -2739,6 +2770,7 @@ local function combatTick()
 		if combat.inMinigame and not wasInMinigame then
 			combat.scanDebug = false
 			combat.objectiveComplete = false
+			combat.sweepForced = false
 			resetSweep()
 			print("Shattered Worlds: in minigame (" .. tostring(combat.portalDebug) .. ")")
 		end
@@ -2763,6 +2795,7 @@ local function combatTick()
 					combat.lastRepairAt = 0
 					combat.lastRepairPortalId = 0
 					combat.objectiveComplete = false
+					combat.sweepForced = false
 					combat.directTargetId = 0
 					combat.directTargetSince = 0
 					combat.stuckTargetId = 0
@@ -3121,9 +3154,8 @@ local function combatTick()
 			and combat.lastRepairPortalId == tonumber(walkPortal.Id)
 			and now - (combat.lastRepairAt or 0) < 15000
 		local repairFinished = repairGoal and (portalReady or repairGrace)
-		local skipSweep = combat.objectiveComplete
-			or repairReady
-			or repairFinished
+		local skipSweep = not combat.sweepForced
+			and (combat.objectiveComplete or repairReady or repairFinished)
 		if not skipSweep then
 			if sweepTick(now) then
 				return
@@ -3563,6 +3595,17 @@ local function drawGUI()
 			combat.foodAbility and "OK" or "missing",
 			combat.foodCount or 0
 		))
+
+		local currencyEarned = readVpBit(35835)
+		local currencyStored = readVpBit(35842)
+		ImGui.TextColored(
+			0.95, 0.40, 0.40, 1.0,
+			"Shat earned session: " .. tostring(currencyEarned or "?")
+		)
+		ImGui.TextColored(
+			0.95, 0.10, 0.80, 1.0,
+			"Total stored Shats: " .. tostring(currencyStored or "?")
+		)
 
 		ImGui.Separator()
 		local contentWidth = ImGui.GetContentRegionAvail()

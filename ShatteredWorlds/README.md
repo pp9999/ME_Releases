@@ -174,6 +174,8 @@ The transition times out after 120 seconds instead of leaving the bot stuck.
 - Area-clear/portal walking is paused while repair kits are still pending.
 - Enables quick prayers with the quick-pray button while prayer points are
   available.
+- GUI shows red `Currency earned` from `VP_FindPSettBit(35835)` and
+  `Total stored currency` from `VP_FindPSettBit(35842)`.
 - Snapshots equipped item IDs once at script start using
   `Equipment:GetItems()`. It never indexes `ReadEquipment()` by `ESlot`, so the
   `Equipment:GetSlotData` out-of-bounds bug cannot be hit. Every 1.5 seconds it
@@ -188,6 +190,9 @@ The transition times out after 120 seconds instead of leaving the bot stuck.
   - `Objective complete! Proceed to the exit portal to advance.` sets the
     objective-complete flag.
   - `New Objective: ...` clears it for the next level.
+- If chat reports `You cannot progress until you have completed your main
+  objective.`, the portal click was premature. The bot clears the portal wait,
+  resets the sweep map, and forces a fresh map sweep instead of clicking again.
 - For the repair target, completion also comes from the portal action/kits:
   - `Continue` / `Enter` means the repaired portal is ready.
   - `Repair` with at least 3 portal repair kits is already achievable, so the
